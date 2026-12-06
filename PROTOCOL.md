@@ -1,0 +1,84 @@
+# LEDSpicer™ MAME CoinOp protocol
+
+What the plugin reports to LEDSpicer™. The plugin reports facts about the running game; what the lights do
+with them is decided by LEDSpicer's MAME coin-op input.
+
+## Terms
+
+These words mean exactly this everywhere (code, data, messages, documentation), whatever a game calls them.
+
+| Term | Meaning |
+|---|---|
+| coin   | One pulse on a coin slot |
+| credit | One unit of the game's credit counter |
+| price  | Credits a player's start takes; 0 is free play |
+| start  | A player's play begins |
+
+## Connection
+
+The plugin listens on TCP `127.0.0.1`, port 16163 by default (plugin settings), and LEDSpicer connects to it.
+Messages are lines ended by `\n`, words separated by spaces.
+
+When LEDSpicer connects, and again after every machine reset, the plugin sends the header, then the current
+credit count when the game has a visible counter. After that it sends facts as they happen. When MAME exits the connection closes.
+
+## Header
+
+One line with everything fixed for this boot. Entries that do not apply or are not known are left out.
+
+```
+rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 max=9 cabinet=upright players=2 price=1,2
+```
+
+| Entry | Source | Meaning |
+|---|---|---|
+| `rom <set>`                  | MAME     | Running set; first entry, always present |
+| `begin=<input>:<player>,...` | data     | Inputs that start each player |
+| `begin=coin`                 | data     | The price paid in coins starts the play; there is no start input |
+| `coin=<input>:<player>,...`  | MAME     | Coin slots; player 0 is a shared credit counter |
+| `max=<credits>`              | data     | Credit limit, only when known |
+| `cabinet=upright\|cocktail`  | live DIP | Only when the game has a cabinet switch |
+| `players=<N>`                | live DIP | Players in use, only when the game has a players switch |
+| `price=<credits>,...`        | data, live DIP | Price per player, in player order; free play gives 0 |
+
+Inputs are MAME's own names (`COIN1`, `START1`, `P1_BUTTON2`).
+A header with no `begin` means the set has no data: only `coin` facts follow.
+
+## Facts
+
+| Fact | Meaning |
+|---|---|
+| `credits <N>[,<N>...]` | Credit count changed; one count per player when counters are per player |
+| `coin <slot>`          | A coin went into the slot, the 1-based position in `coin=`; it does not mean the price is paid |
+| `started <player>`     | The player's play began |
+
+`started` comes from the credit counter going down: a start press, a start timer, or the price paid with
+`begin=coin`. Without a visible counter (`begin=coin` only) it comes from counting coins against the price;
+under free play, from the start press. A repeated `started` while playing changes nothing.
+
+## Examples
+
+Pac-Man, two coins, then a 2-player start:
+
+```
+rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 max=9 cabinet=upright players=2 price=1,2
+credits 0
+coin 1
+credits 1
+coin 1
+credits 2
+credits 0
+started 2
+```
+
+Gun Fight, the coin starts the play:
+
+```
+rom gunfight begin=coin coin=COIN1:0 price=1
+coin 1
+started 1
+```
+
+## Reserved
+
+`game idle|playing` once the game status can be detected; it names no player, `started` does.

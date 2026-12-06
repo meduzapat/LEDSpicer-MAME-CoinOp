@@ -13,8 +13,10 @@ This plugin reads that state straight from the game's memory, using per-ROM data
 ## How it works
 
 1. When a game starts, the plugin loads that ROM's data.
-2. It connects to LEDSpicer and sends a rule set describing the game's coin-op behaviour (coin slots, start buttons, game type), followed by the current state.
-3. While the game runs, it reports state changes as they happen.
+2. When LEDSpicer connects, it sends a header describing the game (coin slots, start inputs, price), followed by the current credit count.
+3. While the game runs, it reports coins, credits and starts as they happen.
+
+The messages are specified in [PROTOCOL.md](PROTOCOL.md).
 
 On the LEDSpicer side, the **MAME coin-op input** turns these into lights.
 
