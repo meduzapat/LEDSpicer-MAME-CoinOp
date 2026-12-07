@@ -20,11 +20,11 @@ The plugin listens on TCP `127.0.0.1`, port 16163 by default (plugin settings), 
 Messages are lines ended by `\n`, words separated by spaces.
 
 When LEDSpicer connects, and again after every machine reset, the plugin sends the header, then the current
-credit count when the game has a visible counter. After that it sends facts as they happen. When MAME exits the connection closes.
+credit count when the plugin reads the game's credit counter in memory. After that it sends facts as they happen. When MAME exits the connection closes.
 
 ## Header
 
-One line with everything fixed for this boot. Entries that do not apply or are not known are left out.
+One line with important fixed information for this boot. Entries that do not apply or are not known are left out.
 
 ```
 rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 max=9 cabinet=upright players=2 price=1,2
@@ -53,12 +53,12 @@ A header with no `begin` means the set has no data: only `coin` facts follow.
 | `started <player>`     | The player's play began |
 
 `started` comes from the credit counter going down: a start press, a start timer, or the price paid with
-`begin=coin`. Without a visible counter (`begin=coin` only) it comes from counting coins against the price;
+`begin=coin`. When there is no credit counter in memory (`begin=coin` only) it comes from counting coins against the price;
 under free play, from the start press. A repeated `started` while playing changes nothing.
 
 ## Examples
 
-Pac-Man, two coins, then a 2-player start:
+Pac-Man, two coins, then a 2-player start (START2 takes both credits):
 
 ```
 rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 max=9 cabinet=upright players=2 price=1,2
@@ -69,6 +69,15 @@ coin 1
 credits 2
 credits 0
 started 2
+```
+
+Pac-Man, two coins, then a 1-player start (START1 takes one credit; the other waits for the next game,
+player 2 cannot join this one):
+
+```
+credits 2
+credits 1
+started 1
 ```
 
 Gun Fight, the coin starts the play:
