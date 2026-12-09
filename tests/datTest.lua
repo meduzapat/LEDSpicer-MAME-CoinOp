@@ -1,0 +1,73 @@
+dofile(debug.getinfo(1, "S").source:match("^@(.-)[^/]*$") .. "test.lua")
+local Dat = dofile(here() .. "../coinop/dat.lua")
+
+local path = os.tmpname()
+local file = assert(io.open(path, "w"))
+file:write([[
+; header comment
+; credits=cpu,space,address,size,encoding
+
+@neogeo:
+credits=:maincpu,program,d00034,1,bcd
+
+gauntlet:
+gauntlets:
+credits=:maincpu,program,904a35,1,bin
+start_mode=input
+credit_buys=extend
+start1=P1_BUTTON2
+
+mslug:
+family=neogeo
+start_mode=input
+start1=START1,1
+start2=START2,2
+coinage=1/1
+dips=freeplay=:DSW/40,cabinet=:IN0/1
+
+gap:
+credits=:maincpu,program,10,1,bin
+start2=START2,2
+
+tmnt:
+credits1=:maincpu,program,60101,1,bcd
+credits2=:maincpu,item:0/m_ram,60102,2,digits_le
+start_mode=input
+
+]])
+file:close()
+
+test("missing set", function()
+	assert(Dat.find(path, "pacman") == nil)
+end)
+
+test("set sharing an entry, start without cost", function()
+	local entry = Dat.find(path, "gauntlets")
+	assert(entry.credits[1].address == 0x904a35 and entry.credits[1].encoding == "bin")
+	assert(entry.credit_buys == "extend" and entry.start_mode == "input")
+	assert(entry.starts[1].input == "P1_BUTTON2" and entry.starts[1].cost == nil)
+end)
+
+test("family credits, starts and dips", function()
+	local entry = Dat.find(path, "mslug")
+	assert(entry.credits[1].cpu == ":maincpu" and entry.credits[1].address == 0xd00034)
+	assert(entry.starts[2].input == "START2" and entry.starts[2].cost == 2)
+	assert(entry.dips.freeplay.port == ":DSW" and entry.dips.freeplay.mask == 0x40)
+	assert(entry.dips.cabinet.port == ":IN0" and entry.coinage == "1/1")
+end)
+
+test("per player credits", function()
+	local entry = Dat.find(path, "tmnt")
+	assert(#entry.credits == 2 and entry.credits[2].space == "item:0/m_ram" and entry.credits[2].size == 2)
+end)
+
+test("players with a gap crash", function()
+	assert(not pcall(Dat.find, path, "gap"))
+end)
+
+test("family name is not a set", function()
+	assert(Dat.find(path, "neogeo") == nil)
+end)
+
+os.remove(path)
+done()

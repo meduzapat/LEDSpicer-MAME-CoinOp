@@ -1,0 +1,10 @@
+{
+  "plugin": {
+	"name": "coinop",
+	"description": "LEDSpicer MAME CoinOp",
+	"version": "0.1.0",
+	"author": "Patricio A. Rossi (MeduZa)",
+	"type": "plugin",
+	"start": "false"
+  }
+}
