@@ -10,6 +10,9 @@ Game.__index = Game
 local SETTLE = 1.0
 -- Emulated seconds a start press stays the reason for a credit drop.
 local PRESS_WINDOW = 3.0
+-- Emulated seconds after a coin before a coin started game counts it as a start: the credit may
+-- never show (the game spends it at once).
+local COIN_START = 1.0
 
 local machine = manager.machine
 local ioport  = machine.ioport
@@ -69,16 +72,25 @@ function Game.new(entry, send)
 	return game
 end
 
--- Free play from the DIP switches: a free play switch not off, or a coinage set to free play.
+-- Free play from the DIP switches: a free play switch not off, or a coinage switch (coinage, coin_a...) set to
+-- free play.
 local function freePlay(dips)
 	local switch = dips.freeplay and dipSetting(dips.freeplay)
-	return switch and switch ~= "off" and switch ~= "no"
-		or dips.coinage ~= nil and dipSetting(dips.coinage):find("free ?play") ~= nil
+	if switch then
+		return switch ~= "off" and switch ~= "no"
+	end
+	for kind, dip in pairs(dips) do
+		if kind:match("^coin") and kind ~= "coin_slots" and dipSetting(dip):find("free ?play") then
+			return true
+		end
+	end
+	return false
 end
 
 -- Machine (re)started: counters settle again, DIP switches are read again.
 function Game:reset()
 	self.credits, self.readingText, self.since, self.pressed, self.lastPress = nil, nil, nil, {}, {}
+	self.armed, self.coinAt = {}, nil
 	self.free = self.entry ~= nil and freePlay(self.entry.dips)
 	-- A drop larger than any price is the game clearing its counter (boot, tests), not a start.
 	local most = 0
@@ -156,6 +168,29 @@ function Game:starter(player, now)
 	return latest
 end
 
+-- Credits of all counters together, 0 before they settle.
+function Game:total()
+	local sum = 0
+	for _, credits in ipairs(self.credits or {}) do
+		sum = sum + credits
+	end
+	return sum
+end
+
+-- A coin went into slot `index`: arms its player's join, and in a coin started game waits to see whether
+-- it became a credit or started the play.
+function Game:coined(index, now)
+	local player = #self.counters > 1 and index or nil
+	for joiner in pairs(self.starts) do
+		if not player or joiner == player then
+			self.armed[joiner] = true
+		end
+	end
+	if self.entry and self.entry.start_mode == "coin" then
+		self.coinAt = {time = now, credits = self:total(), player = player or 1}
+	end
+end
+
 -- One frame: coins, start presses, credits.
 function Game:frame()
 	local now = emu.time()
@@ -163,6 +198,7 @@ function Game:frame()
 		local pressed = isPressed(slot.field)
 		if pressed and not self.pressed[slot] then
 			self.send("coin " .. index)
+			self:coined(index, now)
 		end
 		self.pressed[slot] = pressed
 	end
@@ -170,11 +206,19 @@ function Game:frame()
 		local pressed = isPressed(start.field)
 		if pressed and not self.pressed[start] then
 			self.lastPress[player] = now
-			if start.cost == 0 or self.free then
+			-- A join that spends nothing starts once per coin: the same button is used in play (gauntlet's magic).
+			if self.free or start.cost == 0 and self.armed[player] then
+				self.armed[player] = nil
 				self.send("started " .. player)
 			end
 		end
 		self.pressed[start] = pressed
+	end
+	if self.coinAt and now - self.coinAt.time >= COIN_START then
+		if self:total() <= self.coinAt.credits then
+			self.send("started " .. self.coinAt.player)
+		end
+		self.coinAt = nil
 	end
 	if #self.counters == 0 then
 		return
