@@ -61,8 +61,9 @@ A header with no `begin` means the set has no data: only `coin` facts follow.
 | `started <player>`     | The play of the start input's player began; whether it also starts other players (alternating games: Pac-Man's START2) is resolved by LEDSpicer from its own game data |
 
 `started` comes from the credit counter going down: a start press, a start timer, or the price paid with
-`begin=coin`. When there is no credit counter in memory (`begin=coin` only) it comes from counting coins against the price;
-under free play, from the start press. A repeated `started` while playing changes nothing.
+`begin=coin`. When there is no credit counter in memory (`begin=coin` only) it comes from counting coins against the price.
+Under free play (`price` 0) there is no `started`: a start press can't be told from a press in play. A repeated
+`started` while playing changes nothing.
 
 ## Examples
 

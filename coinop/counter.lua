@@ -43,7 +43,8 @@ local function reader(machine, cpu, space)
 	local name = space:match("^item:(.+)$")
 	if name then
 		-- Elements of `size` bytes, low byte first.
-		local item = emu.item(assert(device.items[name], "no item " .. name .. " in " .. cpu))
+		-- Parentheses: assert returns the message too, emu.item takes one argument.
+		local item = emu.item((assert(device.items[name], "no item " .. name .. " in " .. cpu)))
 		return function(address) return (item:read(address // item.size) >> (8 * (address % item.size))) & 0xff end
 	end
 	local memory = assert(device.spaces[space], "no space " .. space .. " in " .. cpu)

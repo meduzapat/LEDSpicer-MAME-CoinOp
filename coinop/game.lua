@@ -213,7 +213,10 @@ function Game:frame()
 		local pressed = isPressed(slot.field)
 		if pressed and not self.pressed[slot] then
 			self.send("coin " .. index)
-			self:coined(index, now)
+			-- Free play: the game state tells real starts from presses in play (future `game` fact).
+			if not self.free then
+				self:coined(index, now)
+			end
 		end
 		self.pressed[slot] = pressed
 	end
@@ -222,7 +225,7 @@ function Game:frame()
 		if pressed and not self.pressed[start] then
 			self.lastPress[player] = now
 			-- A join that spends nothing starts once per coin: the same button is used in play (gauntlet's magic).
-			if self.free or start.cost == 0 and self.armed[player] then
+			if start.cost == 0 and self.armed[player] then
 				self.armed[player] = nil
 				self.send("started " .. player)
 			end
