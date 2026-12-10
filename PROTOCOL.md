@@ -25,7 +25,7 @@ know, so additions work with old and new readers alike.
 The plugin serves one client at a time. LEDSpicer sends `hi` right after connecting and `bye`
 before closing; the plugin writes only between the two, then listens again. MAME has no way to see a closed connection,
 and writing to one terminates it (SIGPIPE): a client that closes without `bye` (crash, kill) takes MAME down.
-
+After `hi`, after every machine reset and when a DIP switch changes the header, the plugin sends the header, then the current credit count
 After `hi`, and again after every machine reset, the plugin sends the header, then the current credit count
 when the plugin reads the game's credit counter in memory. After that it sends facts as they happen. When MAME
 exits the connection closes.

@@ -13,6 +13,8 @@ local PRESS_WINDOW = 3.0
 -- Emulated seconds after a coin before a coin started game counts it as a start: the credit may
 -- never show (the game spends it at once).
 local COIN_START = 1.0
+-- Emulated seconds between DIP switch reads: switches can change while the game runs.
+local DIP_CHECK = 1.0
 
 local machine = manager.machine
 local ioport  = machine.ioport
@@ -48,7 +50,7 @@ end
 
 -- entry: the set's credits.dat entry, nil when it has none.
 function Game.new(entry, send)
-	local game   = setmetatable({entry = entry, send = send, slots = {}, starts = {}, counters = {}}, Game)
+	local game   = setmetatable({entry = entry, send = send, slots = {}, starts = {}, counters = {}, maxPrice = math.huge}, Game)
 	local inputs = fields()
 	local names  = {}
 	for name in pairs(inputs) do
@@ -64,6 +66,12 @@ function Game.new(entry, send)
 		for player, start in pairs(entry.starts) do
 			game.starts[player] = {name = start.input, cost = start.cost or 0, field = assert(inputs[start.input], "no input " .. start.input)}
 		end
+		-- A drop larger than any price is the game clearing its counter (boot, tests), not a start.
+		local most = 0
+		for _, start in pairs(game.starts) do
+			most = math.max(most, start.cost)
+		end
+		game.maxPrice = most > 0 and most or math.huge
 		for player, location in ipairs(entry.credits) do
 			game.counters[player] = Counter.new(machine, location)
 		end
@@ -91,13 +99,12 @@ end
 function Game:reset()
 	self.credits, self.readingText, self.since, self.pressed, self.lastPress = nil, nil, nil, {}, {}
 	self.armed, self.coinAt = {}, nil
+	self:refresh()
+	self.sentHeader, self.checkedAt = self:header(), emu.time()
+end
+-- Reads the DIP switch facts.
+function Game:refresh()
 	self.free = self.entry ~= nil and freePlay(self.entry.dips)
-	-- A drop larger than any price is the game clearing its counter (boot, tests), not a start.
-	local most = 0
-	for _, start in pairs(self.starts) do
-		most = math.max(most, start.cost)
-	end
-	self.maxPrice = most > 0 and most or math.huge
 end
 
 function Game:header()
@@ -148,7 +155,8 @@ end
 
 -- Sends the header and the current credits.
 function Game:introduce()
-	self.send(self:header())
+	self.sentHeader = self:header()
+	self.send(self.sentHeader)
 	if self.credits then
 		self.send("credits " .. self:creditsText())
 	end
@@ -194,6 +202,13 @@ end
 -- One frame: coins, start presses, credits.
 function Game:frame()
 	local now = emu.time()
+	if now - self.checkedAt >= DIP_CHECK then
+		self.checkedAt = now
+		self:refresh()
+		if self:header() ~= self.sentHeader then
+			self:introduce()
+		end
+	end
 	for index, slot in ipairs(self.slots) do
 		local pressed = isPressed(slot.field)
 		if pressed and not self.pressed[slot] then
@@ -250,7 +265,8 @@ function Game:frame()
 	self.send("credits " .. text)
 	for player = 1, #reading do
 		local spent = old[player] - reading[player]
-		if spent > 0 and spent <= self.maxPrice then
+		-- Free play games clear coined credits.
+		if not self.free and spent > 0 and spent <= self.maxPrice then
 			self.send("started " .. self:starter(player, now))
 		end
 	end
