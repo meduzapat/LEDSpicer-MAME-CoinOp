@@ -57,9 +57,18 @@ function Game.new(entry, send)
 		names[#names + 1] = name
 	end
 	table.sort(names, function(a, b) return #a < #b or #a == #b and a < b end)
+	-- coinage has one entry per slot; an empty one is a mech that credits nothing.
+	local credited
+	if entry and entry.coinage then
+		credited = {}
+		for ratio in (entry.coinage .. "|"):gmatch("([^|]*)|") do
+			credited[#credited + 1] = ratio ~= ""
+		end
+	end
 	for _, name in ipairs(names) do
-		if name:match("^COIN%d+$") then
-			game.slots[#game.slots + 1] = {name = name, field = inputs[name]}
+		local number = tonumber(name:match("^COIN(%d+)$"))
+		if number and (not credited or credited[number]) then
+			game.slots[#game.slots + 1] = {name = name, number = number, field = inputs[name]}
 		end
 	end
 	if entry then
@@ -123,8 +132,8 @@ function Game:header()
 		end
 	end
 	local slots = {}
-	for index, slot in ipairs(self.slots) do
-		slots[#slots + 1] = slot.name .. ":" .. (#self.counters > 1 and index or 0)
+	for _, slot in ipairs(self.slots) do
+		slots[#slots + 1] = slot.name .. ":" .. (#self.counters > 1 and slot.number or 0)
 	end
 	if #slots > 0 then
 		parts[#parts + 1] = "coin=" .. table.concat(slots, ",")
@@ -185,10 +194,10 @@ function Game:total()
 	return sum
 end
 
--- A coin went into slot `index`: arms its player's join, and in a coin started game waits to see whether
+-- A coin went into `slot`: arms its player's join, and in a coin started game waits to see whether
 -- it became a credit or started the play.
-function Game:coined(index, now)
-	local player = #self.counters > 1 and index or nil
+function Game:coined(slot, now)
+	local player = #self.counters > 1 and slot.number or nil
 	for joiner in pairs(self.starts) do
 		if not player or joiner == player then
 			self.armed[joiner] = true
@@ -215,7 +224,7 @@ function Game:frame()
 			self.send("coin " .. index)
 			-- Free play: the game state tells real starts from presses in play (future `game` fact).
 			if not self.free then
-				self:coined(index, now)
+				self:coined(slot, now)
 			end
 		end
 		self.pressed[slot] = pressed

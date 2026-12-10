@@ -43,7 +43,7 @@ rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 max=9 cabinet=upright pl
 | `rom <set>`                  | MAME     | Running set; first entry, always present |
 | `begin=<input>:<player>,...` | data     | Inputs that start each player |
 | `begin=coin`                 | data     | The price paid in coins starts the play; there is no start input |
-| `coin=<input>:<player>,...`  | MAME     | Coin slots; player 0 is a shared credit counter |
+| `coin=<input>:<player>,...`  | MAME     | Coin slots that give credits; player 0 is a shared credit counter |
 | `max=<credits>`              | data     | Credit limit, only when known |
 | `cabinet=upright\|cocktail`  | live DIP | Only when the game has a cabinet switch |
 | `players=<N>`                | live DIP | Players in use, only when the game has a players switch |
