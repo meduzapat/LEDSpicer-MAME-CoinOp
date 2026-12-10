@@ -92,18 +92,24 @@ function exports.startplugin()
 		return {
 			{"LEDSpicer CoinOp", "", "off"},
 			{"---", "", ""},
-			{"Port", tostring(settings.port), "lr"},
+			-- A connected client keeps its port.
+			{"Port", tostring(settings.port), server and server.connected and "off" or "lr"},
 			{"Data", game and (game.entry and "found" or "unknown") or "-", "off"},
 			{"LEDSpicer", server and server.connected and "connected" or "waiting", "off"},
 		}
 	end
 
 	local function menu(index, event)
-		if index ~= 3 or (event ~= "left" and event ~= "right") then
+		if index ~= 3 or (event ~= "left" and event ~= "right") or server and server.connected then
 			return false
 		end
 		settings.port = settings.port + (event == "left" and -1 or 1)
 		saveSettings(settings)
+		if server then
+			server:close()
+			server.port = settings.port
+			server:listen()
+		end
 		return true
 	end
 

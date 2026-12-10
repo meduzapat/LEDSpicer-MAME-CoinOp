@@ -8,6 +8,8 @@ Server.__index = Server
 -- Lines the client says, each with its easter egg.
 local HELLO = {["hi"] = true, ["READY PLAYER ONE"] = true}
 local BYE   = {["bye"] = true, ["GAME OVER"] = true}
+-- Longest line the client says: an unfinished line past it is garbage.
+local LONGEST = #"READY PLAYER ONE"
 
 -- Listens on 127.0.0.1:port; onHello() runs when a client says hi.
 function Server.new(port, onHello)
@@ -34,7 +36,8 @@ function Server:poll()
 	end
 	-- A line may arrive over several reads.
 	self.pending = self.pending .. self.socket:read(64)
-	for line in self.pending:gmatch("([^\n]*)\n") do
+	-- \r\n too: telnet, nc -C.
+	for line in self.pending:gmatch("([^\r\n]*)\r?\n") do
 		if BYE[line] then
 			self:close()
 			self:listen()
@@ -45,7 +48,7 @@ function Server:poll()
 			self.onHello()
 		end
 	end
-	self.pending = self.pending:match("[^\n]*$")
+	self.pending = self.pending:match("[^\n]*$"):sub(-LONGEST)
 end
 
 function Server:send(line)
