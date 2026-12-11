@@ -2,6 +2,9 @@
 
 local Counter = {}
 
+-- Most credits a game shows: more is garbage while the game boots (RAM tests, 0 - 1 as 255).
+local MAX_CREDITS = 99
+
 -- A decimal digit, nil when the byte cannot be one (garbage while the game boots).
 local function digit(value)
 	return value <= 9 and value or nil
@@ -64,7 +67,10 @@ function Counter.new(machine, location)
 	local function peek(offset)
 		return read(address + offset)
 	end
-	return function() return decode(peek) end
+	return function()
+		local credits = decode(peek)
+		return credits and credits <= MAX_CREDITS and credits or nil
+	end
 end
 
 return Counter

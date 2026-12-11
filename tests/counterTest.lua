@@ -23,6 +23,8 @@ end
 
 test("encodings", function()
 	assert(credits(":maincpu", "program", 0x10, "bin") == 0x42)
+	bytes[0x13] = 99
+	assert(credits(":maincpu", "program", 0x13, "bin") == 99)
 	assert(credits(":maincpu", "program", 0x10, "any") == 0x42)
 	assert(credits(":maincpu", "program", 0x10, "bcd") == 42)
 	assert(credits(":maincpu", "program", 0x12, "bin/12") == 3)
@@ -37,6 +39,8 @@ test("bytes that cannot hold the encoding read nil", function()
 	assert(credits(":maincpu", "program", 0x20, "digits") == nil)
 	assert(credits(":maincpu", "program", 0x20, "digits_le") == nil)
 	assert(credits(":maincpu", "program", 0x20, "bin") == 0x4e)
+	bytes[0x22] = 0xff
+	assert(credits(":maincpu", "program", 0x22, "bin") == nil)
 end)
 
 test("unknown encoding crashes", function()
