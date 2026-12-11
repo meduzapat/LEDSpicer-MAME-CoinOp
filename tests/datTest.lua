@@ -33,6 +33,7 @@ tmnt:
 credits1=:maincpu,program,60101,1,bcd
 credits2=:maincpu,item:0/m_ram,60102,2,digits_le
 start_mode=input
+start1=START1/P1_BUTTON1/P1_BUTTON2,1
 
 ]])
 file:close()
@@ -45,13 +46,13 @@ test("set sharing an entry, start without cost", function()
 	local entry = Dat.find(path, "gauntlets")
 	assert(entry.credits[1].address == 0x904a35 and entry.credits[1].encoding == "bin")
 	assert(entry.credit_buys == "extend" and entry.start_mode == "input")
-	assert(entry.starts[1].input == "P1_BUTTON2" and entry.starts[1].cost == nil)
+	assert(entry.starts[1].inputs[1] == "P1_BUTTON2" and entry.starts[1].cost == nil)
 end)
 
 test("family credits, starts and dips", function()
 	local entry = Dat.find(path, "mslug")
 	assert(entry.credits[1].cpu == ":maincpu" and entry.credits[1].address == 0xd00034)
-	assert(entry.starts[2].input == "START2" and entry.starts[2].cost == 2)
+	assert(entry.starts[2].inputs[1] == "START2" and entry.starts[2].cost == 2)
 	assert(entry.dips.freeplay.port == ":DSW" and entry.dips.freeplay.mask == 0x40)
 	assert(entry.dips.cabinet.port == ":IN0" and entry.coinage == "1/1")
 end)
@@ -59,6 +60,11 @@ end)
 test("per player credits", function()
 	local entry = Dat.find(path, "tmnt")
 	assert(#entry.credits == 2 and entry.credits[2].space == "item:0/m_ram" and entry.credits[2].size == 2)
+end)
+
+test("alternative start inputs", function()
+	local inputs = Dat.find(path, "tmnt").starts[1].inputs
+	assert(#inputs == 3 and inputs[1] == "START1" and inputs[3] == "P1_BUTTON2")
 end)
 
 test("players with a gap crash", function()

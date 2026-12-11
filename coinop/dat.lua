@@ -30,8 +30,13 @@ local function add(entry, line, families)
 			add(entry, credits, families)
 		end
 	elseif key:match("^start%d$") then
-		local input, cost = value:match("^([^,]+),?(%d*)$")
-		entry.starts[tonumber(key:sub(6))] = {input = input, cost = tonumber(cost)}
+		-- Any of the "/" separated inputs starts the player.
+		local list, cost = value:match("^([^,]+),?(%d*)$")
+		local inputs = {}
+		for input in list:gmatch("[^/]+") do
+			inputs[#inputs + 1] = input
+		end
+		entry.starts[tonumber(key:sub(6))] = {inputs = inputs, cost = tonumber(cost)}
 	elseif key == "dips" then
 		entry.dips = dips(value)
 	else

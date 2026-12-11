@@ -41,7 +41,7 @@ rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 max=9 cabinet=upright pl
 | Entry | Source | Meaning |
 |---|---|---|
 | `rom <set>`                  | MAME     | Running set; first entry, always present |
-| `begin=<input>:<player>,...` | data     | Inputs that start each player |
+| `begin=<input>:<player>,...` | data     | Inputs that start each player; a player may have several |
 | `begin=coin`                 | data     | The price paid in coins starts the play; there is no start input |
 | `coin=<input>:<player>,...`  | MAME     | Coin slots that give credits; player 0 is a shared credit counter |
 | `max=<credits>`              | data     | Credit limit, only when known |
@@ -60,8 +60,9 @@ A header with no `begin` means the set has no data: only `coin` facts follow.
 | `coin <slot>`          | A coin went into the slot, the 1-based position in `coin=`; it does not mean the price is paid |
 | `started <player>`     | The play of the start input's player began; whether it also starts other players (alternating games: Pac-Man's START2) is resolved by LEDSpicer from its own game data |
 
-`started` comes from the credit counter going down: a start press, a start timer, or the price paid with
-`begin=coin`. When there is no credit counter in memory (`begin=coin` only) it comes from counting coins against the price.
+`started` comes from the credit counter going down after a press of the player's start input made while a credit
+was waiting, after a start timer, or when the price is paid with `begin=coin`. A drop with none of these (a coin
+turned into life or time during play) is no start. When there is no credit counter in memory (`begin=coin` only) it comes from counting coins against the price.
 Under free play (`price` 0) there is no `started`: a start press can't be told from a press in play. A repeated
 `started` while playing changes nothing.
 

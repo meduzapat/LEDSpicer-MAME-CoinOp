@@ -73,7 +73,11 @@ function Game.new(entry, send)
 	end
 	if entry then
 		for player, start in pairs(entry.starts) do
-			game.starts[player] = {name = start.input, cost = start.cost or 0, field = assert(inputs[start.input], "no input " .. start.input)}
+			local list = {}
+			for _, name in ipairs(start.inputs) do
+				list[#list + 1] = {name = name, field = assert(inputs[name], "no input " .. name)}
+			end
+			game.starts[player] = {inputs = list, cost = start.cost or 0}
 		end
 		-- A drop larger than any price is the game clearing its counter (boot, tests), not a start.
 		local most = 0
@@ -123,11 +127,17 @@ function Game:header()
 		if entry.start_mode == "coin" then
 			parts[#parts + 1] = "begin=coin"
 		else
-			local list = {}
-			for player, start in pairs(self.starts) do
-				list[#list + 1] = start.name .. ":" .. player
+			local players = {}
+			for player in pairs(self.starts) do
+				players[#players + 1] = player
 			end
-			table.sort(list, function(a, b) return a:match("%d+$") + 0 < b:match("%d+$") + 0 end)
+			table.sort(players)
+			local list = {}
+			for _, player in ipairs(players) do
+				for _, input in ipairs(self.starts[player].inputs) do
+					list[#list + 1] = input.name .. ":" .. player
+				end
+			end
 			parts[#parts + 1] = "begin=" .. table.concat(list, ",")
 		end
 	end
@@ -171,18 +181,29 @@ function Game:introduce()
 	end
 end
 
--- Player whose start explains a credit drop: the counter's own player, else the latest start pressed.
+-- Player whose start explains a drop on `player`'s counter, nil when nothing started: a start press uses it
+-- up (the counter's own player, or the latest presser on a shared counter); without one, coin started and
+-- auto start games still start. A drop with neither is a coin turned into play (life, time).
 function Game:starter(player, now)
-	if #self.counters > 1 then
-		return player
-	end
-	local latest, at = 1, -math.huge
+	local perPlayer = #self.counters > 1
+	local latest, at
 	for index, time in pairs(self.lastPress) do
-		if time > at and now - time <= PRESS_WINDOW then
+		if (not perPlayer or index == player) and now - time <= PRESS_WINDOW and (not at or time > at) then
 			latest, at = index, time
 		end
 	end
-	return latest
+	if latest then
+		self.lastPress[latest] = nil
+		return latest
+	end
+	if self.entry.start_mode == "coin" or self.entry.auto_start == "yes" then
+		return perPlayer and player or 1
+	end
+end
+
+-- Whether `player` has a credit waiting: only then a start input press can be a start, it is a game button too.
+function Game:waiting(player)
+	return self.credits ~= nil and self.credits[#self.counters > 1 and player or 1] > 0
 end
 
 -- Credits of all counters together, 0 before they settle.
@@ -230,16 +251,22 @@ function Game:frame()
 		self.pressed[slot] = pressed
 	end
 	for player, start in pairs(self.starts) do
-		local pressed = isPressed(start.field)
-		if pressed and not self.pressed[start] then
-			self.lastPress[player] = now
+		local hit = false
+		for _, input in ipairs(start.inputs) do
+			local pressed = isPressed(input.field)
+			hit = hit or pressed and not self.pressed[input]
+			self.pressed[input] = pressed
+		end
+		if hit then
+			if self:waiting(player) then
+				self.lastPress[player] = now
+			end
 			-- A join that spends nothing starts once per coin: the same button is used in play (gauntlet's magic).
 			if start.cost == 0 and self.armed[player] then
 				self.armed[player] = nil
 				self.send("started " .. player)
 			end
 		end
-		self.pressed[start] = pressed
 	end
 	if self.coinAt and now - self.coinAt.time >= COIN_START then
 		if self:total() <= self.coinAt.credits then
@@ -279,7 +306,10 @@ function Game:frame()
 		local spent = old[player] - reading[player]
 		-- Free play games clear coined credits.
 		if not self.free and spent > 0 and spent <= self.maxPrice then
-			self.send("started " .. self:starter(player, now))
+			local starter = self:starter(player, now)
+			if starter then
+				self.send("started " .. starter)
+			end
 		end
 	end
 end
