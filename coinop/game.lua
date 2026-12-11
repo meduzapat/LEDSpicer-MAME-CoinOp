@@ -13,6 +13,8 @@ local PRESS_WINDOW = 3.0
 -- Emulated seconds after a coin before a coin started game counts it as a start: the credit may
 -- never show (the game spends it at once).
 local COIN_START = 1.0
+-- Profiles (credits.dat header): how the game starts a play.
+local PROFILES = {press = true, press_timer = true, coin = true, extend = true, pool = true}
 -- Emulated seconds between DIP switch reads: switches can change while the game runs.
 local DIP_CHECK = 1.0
 
@@ -72,6 +74,7 @@ function Game.new(entry, send)
 		end
 	end
 	if entry then
+		assert(PROFILES[entry.profile], "unknown profile " .. tostring(entry.profile))
 		for player, start in pairs(entry.starts) do
 			local list = {}
 			for _, name in ipairs(start.inputs) do
@@ -124,7 +127,7 @@ function Game:header()
 	local parts = {"rom " .. emu.romname()}
 	local entry = self.entry
 	if entry then
-		if entry.start_mode == "coin" then
+		if entry.profile == "coin" then
 			parts[#parts + 1] = "begin=coin"
 		else
 			local players = {}
@@ -182,8 +185,8 @@ function Game:introduce()
 end
 
 -- Player whose start explains a drop on `player`'s counter, nil when nothing started: a start press uses it
--- up (the counter's own player, or the latest presser on a shared counter); without one, coin started and
--- auto start games still start. A drop with neither is a coin turned into play (life, time).
+-- up (the counter's own player, or the latest presser on a shared counter); without one, only a press game
+-- did not start (a coin turned into play).
 function Game:starter(player, now)
 	local perPlayer = #self.counters > 1
 	local latest, at
@@ -196,7 +199,7 @@ function Game:starter(player, now)
 		self.lastPress[latest] = nil
 		return latest
 	end
-	if self.entry.start_mode == "coin" or self.entry.auto_start == "yes" then
+	if self.entry.profile ~= "press" then
 		return perPlayer and player or 1
 	end
 end
@@ -215,16 +218,18 @@ function Game:total()
 	return sum
 end
 
--- A coin went into `slot`: arms its player's join, and in a coin started game waits to see whether
+-- A coin went into `slot`: in an extend game arms its player's join, in a coin game waits to see whether
 -- it became a credit or started the play.
 function Game:coined(slot, now)
-	local player = #self.counters > 1 and slot.number or nil
-	for joiner in pairs(self.starts) do
-		if not player or joiner == player then
-			self.armed[joiner] = true
+	local profile = self.entry and self.entry.profile
+	local player  = #self.counters > 1 and slot.number or nil
+	if profile == "extend" then
+		for joiner in pairs(self.starts) do
+			if not player or joiner == player then
+				self.armed[joiner] = true
+			end
 		end
-	end
-	if self.entry and self.entry.start_mode == "coin" then
+	elseif profile == "coin" then
 		self.coinAt = {time = now, credits = self:total(), player = player or 1}
 	end
 end
@@ -261,8 +266,8 @@ function Game:frame()
 			if self:waiting(player) then
 				self.lastPress[player] = now
 			end
-			-- A join that spends nothing starts once per coin: the same button is used in play (gauntlet's magic).
-			if start.cost == 0 and self.armed[player] then
+			-- An extend join starts once per coin: the same button is used in play (gauntlet's magic).
+			if self.armed[player] then
 				self.armed[player] = nil
 				self.send("started " .. player)
 			end

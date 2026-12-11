@@ -60,9 +60,16 @@ A header with no `begin` means the set has no data: only `coin` facts follow.
 | `coin <slot>`          | A coin went into the slot, the 1-based position in `coin=`; it does not mean the price is paid |
 | `started <player>`     | The play of the start input's player began; whether it also starts other players (alternating games: Pac-Man's START2) is resolved by LEDSpicer from its own game data |
 
-`started` comes from the credit counter going down after a press of the player's start input made while a credit
-was waiting, after a start timer, or when the price is paid with `begin=coin`. A drop with none of these (a coin
-turned into life or time during play) is no start. When there is no credit counter in memory (`begin=coin` only) it comes from counting coins against the price.
+`started` comes from the credit counter going down, by the game's profile in credits.dat:
+
+| Profile | `started` |
+|---|---|
+| press       | A drop after a press of the player's start input made while a credit waited; a drop without one (a coin turned into life or time during play) is no start |
+| press_timer | Any drop: a press or the game's start timer |
+| coin        | Any drop, or a coin that never shows as a credit (`begin=coin`); start inputs are continues |
+| extend      | A start input press after a coin, once per coin; there is no credit counter |
+| pool        | Any drop; a coin during play turns into lives at once and repeats `started` |
+
 Under free play (`price` 0) there is no `started`: a start press can't be told from a press in play. A repeated
 `started` while playing changes nothing.
 

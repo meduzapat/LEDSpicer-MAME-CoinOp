@@ -13,13 +13,12 @@ credits=:maincpu,program,d00034,1,bcd
 gauntlet:
 gauntlets:
 credits=:maincpu,program,904a35,1,bin
-start_mode=input
-credit_buys=extend
+profile=extend
 start1=P1_BUTTON2
 
 mslug:
 family=neogeo
-start_mode=input
+profile=press
 start1=START1,1
 start2=START2,2
 coinage=1/1
@@ -32,7 +31,7 @@ start2=START2,2
 tmnt:
 credits1=:maincpu,program,60101,1,bcd
 credits2=:maincpu,item:0/m_ram,60102,2,digits_le
-start_mode=input
+profile=press
 start1=START1/P1_BUTTON1/P1_BUTTON2,1
 
 ]])
@@ -45,7 +44,7 @@ end)
 test("set sharing an entry, start without cost", function()
 	local entry = Dat.find(path, "gauntlets")
 	assert(entry.credits[1].address == 0x904a35 and entry.credits[1].encoding == "bin")
-	assert(entry.credit_buys == "extend" and entry.start_mode == "input")
+	assert(entry.profile == "extend")
 	assert(entry.starts[1].inputs[1] == "P1_BUTTON2" and entry.starts[1].cost == nil)
 end)
 
