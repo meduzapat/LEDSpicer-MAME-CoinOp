@@ -48,7 +48,7 @@ function exports.startplugin()
 	-- Needs a running machine.
 	local Game
 
-	local settings, server, game
+	local settings, server, game, missing
 
 	-- Machine start or soft reset: a start opens the game, a reset sends its header again.
 	local function reset()
@@ -60,7 +60,20 @@ function exports.startplugin()
 		Game     = Game or dofile(folder .. "/coinop/game.lua")
 		settings = settings or loadSettings()
 		server   = Server.new(settings.port, function() game:introduce() end)
-		game     = Game.new(Dat.find(folder .. "/credits.dat", emu.romname()), function(line) server:send(line) end)
+		-- A missing file is a setup error, shown every run; a set without data is normal (-verbose only).
+		local path = folder .. "/credits.dat"
+		local entry
+		missing = lfs.attributes(path) == nil
+		if missing then
+			emu.print_error("coinop: missing " .. path)
+			manager.machine:popmessage("LEDSpicer CoinOp: credits.dat missing")
+		else
+			entry = Dat.find(path, emu.romname())
+			if not entry then
+				emu.print_verbose("coinop: no data for " .. emu.romname())
+			end
+		end
+		game = Game.new(entry, function(line) server:send(line) end)
 	end
 
 	local function frame()
@@ -92,18 +105,24 @@ function exports.startplugin()
 		return {
 			{"LEDSpicer CoinOp", "", "off"},
 			{"---", "", ""},
-			{"Port", tostring(settings.port), "lr"},
-			{"Data", game and (game.entry and "found" or "unknown") or "-", "off"},
+			-- A connected client keeps its port.
+			{"Port", tostring(settings.port), server and server.connected and "off" or "lr"},
+			{"Data", game and (game.entry and "found" or missing and "missing" or "unknown") or "-", "off"},
 			{"LEDSpicer", server and server.connected and "connected" or "waiting", "off"},
 		}
 	end
 
 	local function menu(index, event)
-		if index ~= 3 or (event ~= "left" and event ~= "right") then
+		if index ~= 3 or (event ~= "left" and event ~= "right") or server and server.connected then
 			return false
 		end
 		settings.port = settings.port + (event == "left" and -1 or 1)
 		saveSettings(settings)
+		if server then
+			server:close()
+			server.port = settings.port
+			server:listen()
+		end
 		return true
 	end
 

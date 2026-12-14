@@ -2,6 +2,9 @@
 
 local Counter = {}
 
+-- Most credits a game shows: more is garbage while the game boots (RAM tests, 0 - 1 as 255).
+local MAX_CREDITS = 99
+
 -- A decimal digit, nil when the byte cannot be one (garbage while the game boots).
 local function digit(value)
 	return value <= 9 and value or nil
@@ -43,7 +46,8 @@ local function reader(machine, cpu, space)
 	local name = space:match("^item:(.+)$")
 	if name then
 		-- Elements of `size` bytes, low byte first.
-		local item = emu.item(assert(device.items[name], "no item " .. name .. " in " .. cpu))
+		-- Parentheses: assert returns the message too, emu.item takes one argument.
+		local item = emu.item((assert(device.items[name], "no item " .. name .. " in " .. cpu)))
 		return function(address) return (item:read(address // item.size) >> (8 * (address % item.size))) & 0xff end
 	end
 	local memory = assert(device.spaces[space], "no space " .. space .. " in " .. cpu)
@@ -63,7 +67,10 @@ function Counter.new(machine, location)
 	local function peek(offset)
 		return read(address + offset)
 	end
-	return function() return decode(peek) end
+	return function()
+		local credits = decode(peek)
+		return credits and credits <= MAX_CREDITS and credits or nil
+	end
 end
 
 return Counter

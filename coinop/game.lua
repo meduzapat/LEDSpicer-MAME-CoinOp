@@ -10,6 +10,13 @@ Game.__index = Game
 local SETTLE = 1.0
 -- Emulated seconds a start press stays the reason for a credit drop.
 local PRESS_WINDOW = 3.0
+-- Emulated seconds after a coin before a coin started game counts it as a start: the credit may
+-- never show (the game spends it at once).
+local COIN_START = 1.0
+-- Profiles (credits.dat header): how the game starts a play.
+local PROFILES = {press = true, press_timer = true, coin = true, extend = true, pool = true}
+-- Emulated seconds between DIP switch reads: switches can change while the game runs.
+local DIP_CHECK = 1.0
 
 local machine = manager.machine
 local ioport  = machine.ioport
@@ -45,67 +52,107 @@ end
 
 -- entry: the set's credits.dat entry, nil when it has none.
 function Game.new(entry, send)
-	local game   = setmetatable({entry = entry, send = send, slots = {}, starts = {}, counters = {}}, Game)
+	local game   = setmetatable({entry = entry, send = send, slots = {}, starts = {}, counters = {}, maxPrice = math.huge}, Game)
 	local inputs = fields()
 	local names  = {}
 	for name in pairs(inputs) do
 		names[#names + 1] = name
 	end
 	table.sort(names, function(a, b) return #a < #b or #a == #b and a < b end)
+	-- coinage has one entry per slot; an empty one is a mech that credits nothing.
+	local credited
+	if entry and entry.coinage then
+		credited = {}
+		for ratio in (entry.coinage .. "|"):gmatch("([^|]*)|") do
+			credited[#credited + 1] = ratio ~= ""
+		end
+	end
 	for _, name in ipairs(names) do
-		if name:match("^COIN%d+$") then
-			game.slots[#game.slots + 1] = {name = name, field = inputs[name]}
+		local number = tonumber(name:match("^COIN(%d+)$"))
+		if number and (not credited or credited[number]) then
+			game.slots[#game.slots + 1] = {name = name, number = number, field = inputs[name]}
 		end
 	end
 	if entry then
+		assert(PROFILES[entry.profile], "unknown profile " .. tostring(entry.profile))
 		for player, start in pairs(entry.starts) do
-			game.starts[player] = {name = start.input, cost = start.cost or 0, field = assert(inputs[start.input], "no input " .. start.input)}
+			local list = {}
+			for _, name in ipairs(start.inputs) do
+				list[#list + 1] = {name = name, field = assert(inputs[name], "no input " .. name)}
+			end
+			game.starts[player] = {inputs = list, cost = start.cost or 0}
 		end
+		-- A drop larger than any price is the game clearing its counter (boot, tests), not a start.
+		local most = 0
+		for _, start in pairs(game.starts) do
+			most = math.max(most, start.cost)
+		end
+		game.maxPrice = most > 0 and most or math.huge
 		for player, location in ipairs(entry.credits) do
 			game.counters[player] = Counter.new(machine, location)
+		end
+	else
+		-- No data: MAME's own start inputs, reported as presses (LEDSpicer's compatibility mode).
+		for name, field in pairs(inputs) do
+			local player = tonumber(name:match("^START(%d+)$"))
+			if player then
+				game.starts[player] = {inputs = {{name = name, field = field}}, cost = 0}
+			end
 		end
 	end
 	game:reset()
 	return game
 end
 
--- Free play from the DIP switches: a free play switch not off, or a coinage set to free play.
+-- Free play from the DIP switches: a free play switch not off, or a coinage switch (coinage, coin_a...) set to
+-- free play.
 local function freePlay(dips)
 	local switch = dips.freeplay and dipSetting(dips.freeplay)
-	return switch and switch ~= "off" and switch ~= "no"
-		or dips.coinage ~= nil and dipSetting(dips.coinage):find("free ?play") ~= nil
+	if switch then
+		return switch ~= "off" and switch ~= "no"
+	end
+	for kind, dip in pairs(dips) do
+		if kind:match("^coin") and kind ~= "coin_slots" and dipSetting(dip):find("free ?play") then
+			return true
+		end
+	end
+	return false
 end
 
 -- Machine (re)started: counters settle again, DIP switches are read again.
 function Game:reset()
 	self.credits, self.readingText, self.since, self.pressed, self.lastPress = nil, nil, nil, {}, {}
+	self.armed, self.coinAt = {}, nil
+	self:refresh()
+	self.sentHeader, self.checkedAt = self:header(), emu.time()
+end
+-- Reads the DIP switch facts.
+function Game:refresh()
 	self.free = self.entry ~= nil and freePlay(self.entry.dips)
-	-- A drop larger than any price is the game clearing its counter (boot, tests), not a start.
-	local most = 0
-	for _, start in pairs(self.starts) do
-		most = math.max(most, start.cost)
-	end
-	self.maxPrice = most > 0 and most or math.huge
 end
 
 function Game:header()
 	local parts = {"rom " .. emu.romname()}
 	local entry = self.entry
-	if entry then
-		if entry.start_mode == "coin" then
-			parts[#parts + 1] = "begin=coin"
-		else
-			local list = {}
-			for player, start in pairs(self.starts) do
-				list[#list + 1] = start.name .. ":" .. player
-			end
-			table.sort(list, function(a, b) return a:match("%d+$") + 0 < b:match("%d+$") + 0 end)
-			parts[#parts + 1] = "begin=" .. table.concat(list, ",")
+	if entry and entry.profile == "coin" then
+		parts[#parts + 1] = "begin=coin"
+	elseif next(self.starts) then
+		local players = {}
+		for player in pairs(self.starts) do
+			players[#players + 1] = player
 		end
+		table.sort(players)
+		local list = {}
+		for _, player in ipairs(players) do
+			for _, input in ipairs(self.starts[player].inputs) do
+				list[#list + 1] = input.name .. ":" .. player
+			end
+		end
+		parts[#parts + 1] = "begin=" .. table.concat(list, ",")
 	end
 	local slots = {}
-	for index, slot in ipairs(self.slots) do
-		slots[#slots + 1] = slot.name .. ":" .. (#self.counters > 1 and index or 0)
+	for _, slot in ipairs(self.slots) do
+		slots[#slots + 1] = slot.name .. ":" .. (#self.counters > 1 and slot.number or 0)
 	end
 	if #slots > 0 then
 		parts[#parts + 1] = "coin=" .. table.concat(slots, ",")
@@ -136,45 +183,109 @@ end
 
 -- Sends the header and the current credits.
 function Game:introduce()
-	self.send(self:header())
+	self.sentHeader = self:header()
+	self.send(self.sentHeader)
 	if self.credits then
 		self.send("credits " .. self:creditsText())
 	end
 end
 
--- Player whose start explains a credit drop: the counter's own player, else the latest start pressed.
+-- Player whose start explains a drop on `player`'s counter, nil when nothing started: a start press uses it
+-- up (the counter's own player, or the latest presser on a shared counter); without one, only a press game
+-- did not start (a coin turned into play).
 function Game:starter(player, now)
-	if #self.counters > 1 then
-		return player
-	end
-	local latest, at = 1, -math.huge
+	local perPlayer = #self.counters > 1
+	local latest, at
 	for index, time in pairs(self.lastPress) do
-		if time > at and now - time <= PRESS_WINDOW then
+		if (not perPlayer or index == player) and now - time <= PRESS_WINDOW and (not at or time > at) then
 			latest, at = index, time
 		end
 	end
-	return latest
+	if latest then
+		self.lastPress[latest] = nil
+		return latest
+	end
+	if self.entry.profile ~= "press" then
+		return perPlayer and player or 1
+	end
+end
+
+-- Whether `player` has a credit waiting: only then a start input press can be a start, it is a game button too.
+function Game:waiting(player)
+	return self.credits ~= nil and self.credits[#self.counters > 1 and player or 1] > 0
+end
+
+-- Credits of all counters together, 0 before they settle.
+function Game:total()
+	local sum = 0
+	for _, credits in ipairs(self.credits or {}) do
+		sum = sum + credits
+	end
+	return sum
+end
+
+-- A coin went into `slot`: in an extend game arms its player's join, in a coin game waits to see whether
+-- it became a credit or started the play.
+function Game:coined(slot, now)
+	local profile = self.entry and self.entry.profile
+	local player  = #self.counters > 1 and slot.number or nil
+	if profile == "extend" then
+		for joiner in pairs(self.starts) do
+			if not player or joiner == player then
+				self.armed[joiner] = true
+			end
+		end
+	elseif profile == "coin" then
+		self.coinAt = {time = now, credits = self:total(), player = player or 1}
+	end
 end
 
 -- One frame: coins, start presses, credits.
 function Game:frame()
 	local now = emu.time()
+	if now - self.checkedAt >= DIP_CHECK then
+		self.checkedAt = now
+		self:refresh()
+		if self:header() ~= self.sentHeader then
+			self:introduce()
+		end
+	end
 	for index, slot in ipairs(self.slots) do
 		local pressed = isPressed(slot.field)
 		if pressed and not self.pressed[slot] then
 			self.send("coin " .. index)
+			-- Free play: the game state tells real starts from presses in play (future `game` fact).
+			if not self.free then
+				self:coined(slot, now)
+			end
 		end
 		self.pressed[slot] = pressed
 	end
 	for player, start in pairs(self.starts) do
-		local pressed = isPressed(start.field)
-		if pressed and not self.pressed[start] then
-			self.lastPress[player] = now
-			if start.cost == 0 or self.free then
+		local hit = false
+		for _, input in ipairs(start.inputs) do
+			local pressed = isPressed(input.field)
+			hit = hit or pressed and not self.pressed[input]
+			self.pressed[input] = pressed
+		end
+		if hit and not self.entry then
+			self.send("press " .. player)
+		elseif hit then
+			if self:waiting(player) then
+				self.lastPress[player] = now
+			end
+			-- An extend join starts once per coin: the same button is used in play (gauntlet's magic).
+			if self.armed[player] then
+				self.armed[player] = nil
 				self.send("started " .. player)
 			end
 		end
-		self.pressed[start] = pressed
+	end
+	if self.coinAt and now - self.coinAt.time >= COIN_START then
+		if self:total() <= self.coinAt.credits then
+			self.send("started " .. self.coinAt.player)
+		end
+		self.coinAt = nil
 	end
 	if #self.counters == 0 then
 		return
@@ -206,8 +317,12 @@ function Game:frame()
 	self.send("credits " .. text)
 	for player = 1, #reading do
 		local spent = old[player] - reading[player]
-		if spent > 0 and spent <= self.maxPrice then
-			self.send("started " .. self:starter(player, now))
+		-- Free play games clear coined credits.
+		if not self.free and spent > 0 and spent <= self.maxPrice then
+			local starter = self:starter(player, now)
+			if starter then
+				self.send("started " .. starter)
+			end
 		end
 	end
 end

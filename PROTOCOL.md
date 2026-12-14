@@ -26,7 +26,7 @@ The plugin serves one client at a time. LEDSpicer sends `hi` right after connect
 before closing; the plugin writes only between the two, then listens again. MAME has no way to see a closed connection,
 and writing to one terminates it (SIGPIPE): a client that closes without `bye` (crash, kill) takes MAME down.
 
-After `hi`, and again after every machine reset, the plugin sends the header, then the current credit count
+After `hi`, after every machine reset and when a DIP switch changes the header, the plugin sends the header, then the current credit count
 when the plugin reads the game's credit counter in memory. After that it sends facts as they happen. When MAME
 exits the connection closes.
 
@@ -41,16 +41,17 @@ rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 max=9 cabinet=upright pl
 | Entry | Source | Meaning |
 |---|---|---|
 | `rom <set>`                  | MAME     | Running set; first entry, always present |
-| `begin=<input>:<player>,...` | data     | Inputs that start each player |
+| `begin=<input>:<player>,...` | data, MAME | Inputs that start each player; a player may have several. Without data: MAME's `STARTn` |
 | `begin=coin`                 | data     | The price paid in coins starts the play; there is no start input |
-| `coin=<input>:<player>,...`  | MAME     | Coin slots; player 0 is a shared credit counter |
+| `coin=<input>:<player>,...`  | MAME     | Coin slots that give credits; player 0 is a shared credit counter |
 | `max=<credits>`              | data     | Credit limit, only when known |
 | `cabinet=upright\|cocktail`  | live DIP | Only when the game has a cabinet switch |
 | `players=<N>`                | live DIP | Players in use, only when the game has a players switch |
 | `price=<credits>,...`        | data, live DIP | Price per player, in player order; free play gives 0 |
 
 Inputs are MAME's own names (`COIN1`, `START1`, `P1_BUTTON2`).
-A header with no `begin` means the set has no data: only `coin` facts follow.
+A header with neither `price` nor `begin=coin` means the set has no data (no entry, or no credits.dat): MAME's own start inputs and
+coin slots, then `coin` and `press` facts only. LEDSpicer works on the presses (compatibility mode).
 
 ## Facts
 
@@ -58,11 +59,21 @@ A header with no `begin` means the set has no data: only `coin` facts follow.
 |---|---|
 | `credits <N>[,<N>...]` | Credit count changed; one count per player when counters are per player |
 | `coin <slot>`          | A coin went into the slot, the 1-based position in `coin=`; it does not mean the price is paid |
+| `press <player>`       | A start input of the player was pressed; only for a set without data |
 | `started <player>`     | The play of the start input's player began; whether it also starts other players (alternating games: Pac-Man's START2) is resolved by LEDSpicer from its own game data |
 
-`started` comes from the credit counter going down: a start press, a start timer, or the price paid with
-`begin=coin`. When there is no credit counter in memory (`begin=coin` only) it comes from counting coins against the price;
-under free play, from the start press. A repeated `started` while playing changes nothing.
+`started` comes from the credit counter going down, by the game's profile in credits.dat:
+
+| Profile | `started` |
+|---|---|
+| press       | A drop after a press of the player's start input made while a credit waited; a drop without one (a coin turned into life or time during play) is no start |
+| press_timer | Any drop: a press or the game's start timer |
+| coin        | Any drop, or a coin that never shows as a credit (`begin=coin`); start inputs are continues |
+| extend      | A start input press after a coin, once per coin; there is no credit counter |
+| pool        | Any drop; a coin during play turns into lives at once and repeats `started` |
+
+Under free play (`price` 0) there is no `started`: a start press can't be told from a press in play. A repeated
+`started` while playing changes nothing.
 
 ## Examples
 
