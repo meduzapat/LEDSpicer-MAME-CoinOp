@@ -35,7 +35,7 @@ exits the connection closes.
 One line with important fixed information for this boot. Entries that do not apply or are not known are left out.
 
 ```
-rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 max=9 cabinet=upright players=2 price=1,2
+rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 max=9 price=1,2
 ```
 
 | Entry | Source | Meaning |
@@ -45,8 +45,6 @@ rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 max=9 cabinet=upright pl
 | `begin=coin`                 | data     | The price paid in coins starts the play; there is no start input |
 | `coin=<input>:<player>,...`  | MAME     | Coin slots that give credits; player 0 is a shared credit counter |
 | `max=<credits>`              | data     | Credit limit, only when known |
-| `cabinet=upright\|cocktail`  | live DIP | Only when the game has a cabinet switch |
-| `players=<N>`                | live DIP | Players in use, only when the game has a players switch |
 | `price=<credits>,...`        | data, live DIP | Price per player, in player order; free play gives 0 |
 
 Inputs are MAME's own names (`COIN1`, `START1`, `P1_BUTTON2`).
@@ -60,7 +58,7 @@ coin slots, then `coin` and `press` facts only. LEDSpicer works on the presses (
 | `credits <N>[,<N>...]` | Credit count changed; one count per player when counters are per player |
 | `coin <slot>`          | A coin went into the slot, the 1-based position in `coin=`; it does not mean the price is paid |
 | `press <player>`       | A start input of the player was pressed; only for a set without data |
-| `started <player>`     | The play of the start input's player began; whether it also starts other players (alternating games: Pac-Man's START2) is resolved by LEDSpicer from its own game data |
+| `started <player>`     | The play of the start input's player began; a start that takes twice the first player's `price` (Pac-Man's START2 at `price=1,2`) starts both players |
 
 `started` comes from the credit counter going down, by the game's profile in credits.dat:
 
@@ -80,7 +78,7 @@ Under free play (`price` 0) there is no `started`: a start press can't be told f
 Pac-Man, two coins, then a 2-player start (START2 takes both credits):
 
 ```
-rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 max=9 cabinet=upright players=2 price=1,2
+rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 max=9 price=1,2
 credits 0
 coin 1
 credits 1

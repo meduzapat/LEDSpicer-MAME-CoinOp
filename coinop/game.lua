@@ -152,18 +152,12 @@ function Game:header()
 	end
 	local slots = {}
 	for _, slot in ipairs(self.slots) do
-		slots[#slots + 1] = slot.name .. ":" .. (#self.counters > 1 and slot.number or 0)
+		slots[#slots + 1] = slot.name .. ":" .. (self:slotPlayer(slot) or 0)
 	end
 	if #slots > 0 then
 		parts[#parts + 1] = "coin=" .. table.concat(slots, ",")
 	end
 	if entry then
-		if entry.dips.cabinet then
-			parts[#parts + 1] = "cabinet=" .. (dipSetting(entry.dips.cabinet):match("cocktail") and "cocktail" or "upright")
-		end
-		if entry.dips.players then
-			parts[#parts + 1] = "players=" .. assert(dipSetting(entry.dips.players):match("%d+"), "players setting without a number")
-		end
 		-- A coin started game has no start inputs: its price is in coins, not known here.
 		if #self.starts > 0 then
 			local prices = {}
@@ -224,11 +218,19 @@ function Game:total()
 	return sum
 end
 
+-- Player a coin slot belongs to, nil when it is shared: per player counters, or an extend game's slot with
+-- its own player's join (no counter tells).
+function Game:slotPlayer(slot)
+	if #self.counters > 1 or self.entry and self.entry.profile == "extend" and self.starts[slot.number] then
+		return slot.number
+	end
+end
+
 -- A coin went into `slot`: in an extend game arms its player's join, in a coin game waits to see whether
 -- it became a credit or started the play.
 function Game:coined(slot, now)
 	local profile = self.entry and self.entry.profile
-	local player  = #self.counters > 1 and slot.number or nil
+	local player  = self:slotPlayer(slot)
 	if profile == "extend" then
 		for joiner in pairs(self.starts) do
 			if not player or joiner == player then
