@@ -43,6 +43,20 @@ test("bytes that cannot hold the encoding read nil", function()
 	assert(credits(":maincpu", "program", 0x22, "bin") == nil)
 end)
 
+test("text label: digits in the cells, blanks skipped, no digits is hidden", function()
+	local function label(cells, encoding)
+		return Counter.new(machine, {cpu = ":maincpu", space = "program", address = 0x40, size = cells, encoding = encoding})()
+	end
+	bytes[0x40], bytes[0x42], bytes[0x44] = 0x20, 0x31, 0x31
+	assert(label(3, "text/2") == 11)
+	bytes[0x41] = 0x39
+	assert(label(2, "text") == 9)
+	bytes[0x40], bytes[0x42], bytes[0x44] = 0, 0, 0
+	assert(label(3, "text/2") == nil)
+	bytes[0x3e], bytes[0x40] = 0x32, 0x31
+	assert(label(2, "text/-2") == 12)
+end)
+
 test("unknown encoding crashes", function()
 	assert(not pcall(credits, ":maincpu", "program", 0x10, "hex"))
 end)

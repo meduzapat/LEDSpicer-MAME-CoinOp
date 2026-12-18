@@ -39,6 +39,11 @@ local function add(entry, line, families)
 		entry.starts[tonumber(key:sub(6))] = {inputs = inputs, cost = tonumber(cost)}
 	elseif key == "dips" then
 		entry.dips = dips(value)
+	elseif key == "requires" then
+		-- "port/mask=setting;...": the DIP settings the data was measured with.
+		for port, mask, setting in (value .. ";"):gmatch("([^/;]+)/(%x+)=([^;]+);") do
+			entry.requires[#entry.requires + 1] = {port = port, mask = tonumber(mask, 16), setting = setting}
+		end
 	else
 		entry[key] = value
 	end
@@ -50,7 +55,7 @@ function Dat.find(path, set)
 	for line in io.lines(path) do
 		if line == "" then
 			if names[set] then
-				local entry = {credits = {}, starts = {}, dips = {}}
+				local entry = {credits = {}, starts = {}, dips = {}, requires = {}}
 				for _, entryLine in ipairs(lines) do
 					add(entry, entryLine, families)
 				end

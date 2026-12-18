@@ -24,10 +24,28 @@ local DECODERS = {
 	digits_le = function(peek) return tens(digit(peek(1)), digit(peek(0))) end,
 }
 
-local function decoder(encoding)
+-- An on screen credit label: `cells` characters `step` bytes apart (negative: right to left). Its digits are
+-- the count, other characters are blanks; a label without digits is hidden.
+local function text(cells, step)
+	return function(peek)
+		local digits = ""
+		for cell = 0, cells - 1 do
+			local value = peek(cell * step)
+			if value >= 0x30 and value <= 0x39 then
+				digits = digits .. (value - 0x30)
+			end
+		end
+		return tonumber(digits)
+	end
+end
+
+local function decoder(encoding, size)
 	local unit = tonumber(encoding:match("^bin/(%d+)$"))
 	if unit then
 		return function(peek) return peek(0) // unit end
+	end
+	if encoding:match("^text") then
+		return text(size, tonumber(encoding:match("^text/(%-?%d+)$")) or 1)
 	end
 	return assert(DECODERS[encoding], "unknown encoding " .. encoding)
 end
@@ -63,7 +81,7 @@ end
 
 -- Function returning the counter's credits (nil while they are not readable), from a location table (Dat).
 function Counter.new(machine, location)
-	local read, decode, address = reader(machine, location.cpu, location.space), decoder(location.encoding), location.address
+	local read, decode, address = reader(machine, location.cpu, location.space), decoder(location.encoding, location.size), location.address
 	local function peek(offset)
 		return read(address + offset)
 	end

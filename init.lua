@@ -107,7 +107,7 @@ function exports.startplugin()
 			{"---", "", ""},
 			-- A connected client keeps its port.
 			{"Port", tostring(settings.port), server and server.connected and "off" or "lr"},
-			{"Data", game and (game.entry and "found" or missing and "missing" or "unknown") or "-", "off"},
+			{"Data", game and (game.warning and "settings differ" or game.entry and "found" or missing and "missing" or "unknown") or "-", "off"},
 			{"LEDSpicer", server and server.connected and "connected" or "waiting", "off"},
 		}
 	end

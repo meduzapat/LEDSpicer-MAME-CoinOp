@@ -8,6 +8,8 @@ Game.__index = Game
 -- Emulated seconds a counter must hold still before it is reported: games write garbage into it while
 -- booting (RAM tests).
 local SETTLE = 1.0
+-- Emulated seconds a credit label must hold still before a change counts.
+local TEXT_STEADY = 0.1
 -- Emulated seconds a start press stays the reason for a credit drop.
 local PRESS_WINDOW = 3.0
 -- Emulated seconds after a coin before a coin started game counts it as a start: the credit may
@@ -40,19 +42,25 @@ local function isPressed(field)
 	return field.port:read() & field.mask ~= field.defvalue & field.mask
 end
 
--- Current setting name of a DIP switch reference ({port, mask}), lower case.
-local function dipSetting(dip)
+-- DIP switch field of a reference ({port, mask}).
+local function dipField(dip)
 	for _, field in pairs(ioport.ports[dip.port].fields) do
 		if field.mask == dip.mask then
-			return field.settings[field.user_value]:lower()
+			return field
 		end
 	end
 	error("no DIP switch " .. dip.port .. "/" .. dip.mask)
 end
 
+-- Current setting name of a DIP switch reference, lower case.
+local function dipSetting(dip)
+	local field = dipField(dip)
+	return field.settings[field.user_value]:lower()
+end
+
 -- entry: the set's credits.dat entry, nil when it has none.
 function Game.new(entry, send)
-	local game   = setmetatable({entry = entry, send = send, slots = {}, starts = {}, counters = {}, maxPrice = math.huge}, Game)
+	local game   = setmetatable({entry = entry, send = send, slots = {}, starts = {}, counters = {}, maxPrice = math.huge, steady = 0}, Game)
 	local inputs = fields()
 	local names  = {}
 	for name in pairs(inputs) do
@@ -90,6 +98,10 @@ function Game.new(entry, send)
 		game.maxPrice = most > 0 and most or math.huge
 		for player, location in ipairs(entry.credits) do
 			game.counters[player] = Counter.new(machine, location)
+			-- A label is drawn a character at a time: "1" for a frame before "10".
+			if location.encoding:match("^text") then
+				game.steady = TEXT_STEADY
+			end
 		end
 	else
 		-- No data: MAME's own start inputs, reported as presses (LEDSpicer's compatibility mode).
@@ -126,9 +138,23 @@ function Game:reset()
 	self:refresh()
 	self.sentHeader, self.checkedAt = self:header(), emu.time()
 end
--- Reads the DIP switch facts.
+-- Reads the DIP switch facts, and warns once per change when a switch differs from the data's settings.
 function Game:refresh()
 	self.free = self.entry ~= nil and freePlay(self.entry.dips)
+	local differ = {}
+	for _, required in ipairs(self.entry and self.entry.requires or {}) do
+		local field = dipField(required)
+		local live  = field.settings[field.user_value]
+		if live ~= required.setting then
+			differ[#differ + 1] = field.name .. " is " .. live .. ", data needs " .. required.setting
+		end
+	end
+	local warning = differ[1] and table.concat(differ, "; ")
+	if warning and warning ~= self.warning then
+		emu.print_error("coinop: " .. warning)
+		manager.machine:popmessage("LEDSpicer CoinOp: " .. warning)
+	end
+	self.warning = warning
 end
 
 function Game:header()
@@ -311,7 +337,7 @@ function Game:frame()
 		end
 		return
 	end
-	if text == self:creditsText() then
+	if text == self:creditsText() or now - self.since < self.steady then
 		return
 	end
 	local old = self.credits
