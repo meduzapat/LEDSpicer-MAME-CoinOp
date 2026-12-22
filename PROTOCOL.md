@@ -56,7 +56,7 @@ coin slots, then `coin` and `press` facts only. LEDSpicer works on the presses (
 | Fact | Meaning |
 |---|---|
 | `credits <N>[,<N>...]` | Credit count changed; one count per player when counters are per player |
-| `coin <slot>`          | A coin went into the slot, the 1-based position in `coin=`; it does not mean the price is paid |
+| `coin <slot>`          | The coin button of the slot was pressed, the 1-based position in `coin=`; only for a game without a credit counter (a rise in `credits` is the coin otherwise) |
 | `press <player>`       | A start input of the player was pressed; only for a set without data |
 | `started <player>`     | The play of the start input's player began; a start that takes twice the first player's `price` (Pac-Man's START2 at `price=1,2`) starts both players |
 
@@ -80,9 +80,7 @@ Pac-Man, two coins, then a 2-player start (START2 takes both credits):
 ```
 rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 max=9 price=1,2
 credits 0
-coin 1
 credits 1
-coin 1
 credits 2
 credits 0
 started 2
@@ -100,8 +98,8 @@ started 1
 Gun Fight, the coin starts the play:
 
 ```
-rom gunfight begin=coin coin=COIN1:0 price=1
-coin 1
+rom gunfight begin=coin coin=COIN1:0
+credits 0
 started 1
 ```
 
