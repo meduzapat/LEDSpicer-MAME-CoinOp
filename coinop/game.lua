@@ -136,7 +136,7 @@ function Game:reset()
 	self.credits, self.readingText, self.since, self.pressed, self.lastPress = nil, nil, nil, {}, {}
 	self.armed, self.coinAt = {}, nil
 	self:refresh()
-	self.sentHeader, self.checkedAt = self:header(), emu.time()
+	self.sentHeader, self.checkedAt, self.resetAt = self:header(), emu.time(), emu.time()
 end
 -- Reads the DIP switch facts, and warns once per change when a switch differs from the data's settings.
 function Game:refresh()
@@ -326,6 +326,14 @@ function Game:frame()
 		reading[player] = counter()
 		if not reading[player] then
 			self.readingText = nil
+			-- A label stays hidden until the game has credits to show: none yet.
+			if self.steady > 0 and not self.credits and now - self.resetAt >= SETTLE then
+				self.credits = {}
+				for index in ipairs(self.counters) do
+					self.credits[index] = 0
+				end
+				self.send("credits " .. self:creditsText())
+			end
 			return
 		end
 	end
