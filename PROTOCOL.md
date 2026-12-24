@@ -45,7 +45,7 @@ rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 price=1,2
 | `begin=<input>:<player>,...` | data, MAME | Inputs that start each player; a player may have several. Without data: MAME's `STARTn` |
 | `begin=coin`                 | data     | The price paid in coins starts the play; there is no start input |
 | `coin=<input>:<player>,...`  | MAME, data | MAME's `COINn` slots, less those the data lists as crediting nothing; the player owning the slot (per-player counters, or an `extend` game's join), 0 when shared |
-| `price=<credits>,...`        | data, live DIP | Price per player, in player order; free play gives 0 |
+| `price=<credits>,...`        | data, live DIP | Price per player, in player order; 0 only under free play; a start the data gives no price takes 1 (an `extend` join) |
 
 Inputs are MAME's own names (`COIN1`, `START1`, `P1_BUTTON2`).
 A header with neither `price` nor `begin=coin` means the set has no data (no entry, or no credits.dat): MAME's own start inputs and
