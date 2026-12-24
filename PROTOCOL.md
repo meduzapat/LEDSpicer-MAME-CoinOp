@@ -17,17 +17,18 @@ These words mean exactly this everywhere (code, data, messages, documentation), 
 ## Connection
 
 The plugin listens on TCP `127.0.0.1`, port 16163 by default (plugin settings), and LEDSpicer connects to it.
-Messages are lines ended by `\n`, words separated by spaces.
+Messages are lines ended by `\n` (`\r\n` accepted from the client), words separated by spaces.
 
 A key or fact never changes meaning; new behaviour gets a new name. Readers ignore keys and facts they do not
 know, so additions work with old and new readers alike.
 
 The plugin serves one client at a time. LEDSpicer sends `hi` right after connecting and `bye`
-before closing; the plugin writes only between the two, then listens again. MAME has no way to see a closed connection,
+before closing (`READY PLAYER ONE` and `GAME OVER` are accepted as aliases); the plugin writes only between the two, then listens again. MAME has no way to see a closed connection,
 and writing to one terminates it (SIGPIPE): a client that closes without `bye` (crash, kill) takes MAME down.
 
-After `hi`, after every machine reset and when a DIP switch changes the header, the plugin sends the header, then the current credit count
-when the plugin reads the game's credit counter in memory. After that it sends facts as they happen. When MAME
+After `hi`, after every machine reset and when a DIP switch changes the header, the plugin sends the header. When the plugin reads the game's credit counter in memory, the current count follows
+once the counter has held a valid value for 1 second; a credit count shown as on-screen text that stays blank that long
+is sent as `credits 0`. After that it sends facts as they happen. When MAME
 exits the connection closes.
 
 ## Header
@@ -35,7 +36,7 @@ exits the connection closes.
 One line with important fixed information for this boot. Entries that do not apply or are not known are left out.
 
 ```
-rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 max=9 price=1,2
+rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 price=1,2
 ```
 
 | Entry | Source | Meaning |
@@ -43,24 +44,26 @@ rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 max=9 price=1,2
 | `rom <set>`                  | MAME     | Running set; first entry, always present |
 | `begin=<input>:<player>,...` | data, MAME | Inputs that start each player; a player may have several. Without data: MAME's `STARTn` |
 | `begin=coin`                 | data     | The price paid in coins starts the play; there is no start input |
-| `coin=<input>:<player>,...`  | MAME     | Coin slots that give credits; player 0 is a shared credit counter |
-| `max=<credits>`              | data     | Credit limit, only when known |
+| `coin=<input>:<player>,...`  | MAME, data | MAME's `COINn` slots, less those the data lists as crediting nothing; the player owning the slot (per-player counters, or an `extend` game's join), 0 when shared |
 | `price=<credits>,...`        | data, live DIP | Price per player, in player order; free play gives 0 |
 
 Inputs are MAME's own names (`COIN1`, `START1`, `P1_BUTTON2`).
 A header with neither `price` nor `begin=coin` means the set has no data (no entry, or no credits.dat): MAME's own start inputs and
 coin slots, then `coin` and `press` facts only. LEDSpicer works on the presses (compatibility mode).
 
+When the machine's DIP settings differ from the ones the data was made with (`requires=` in credits.dat), the plugin
+warns on MAME's console and screen only and keeps reporting; nothing is sent.
+
 ## Facts
 
 | Fact | Meaning |
 |---|---|
-| `credits <N>[,<N>...]` | Credit count changed; one count per player when counters are per player |
+| `credits <N>[,<N>...]` | Credit count changed; one count per player when counters are per player, in player order; 0 to 99 |
 | `coin <slot>`          | The coin button of the slot was pressed, the 1-based position in `coin=`; only for a game without a credit counter (a rise in `credits` is the coin otherwise) |
 | `press <player>`       | A start input of the player was pressed; only for a set without data |
 | `started <player>`     | The play of the start input's player began; a start that takes twice the first player's `price` (Pac-Man's START2 at `price=1,2`) starts both players |
 
-`started` comes from the credit counter going down, by the game's profile in credits.dat:
+`started` follows the game's profile in credits.dat:
 
 | Profile | `started` |
 |---|---|
@@ -78,7 +81,7 @@ Under free play (`price` 0) there is no `started`: a start press can't be told f
 Pac-Man, two coins, then a 2-player start (START2 takes both credits):
 
 ```
-rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 max=9 price=1,2
+rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 price=1,2
 credits 0
 credits 1
 credits 2
@@ -104,5 +107,7 @@ started 1
 ```
 
 ## Reserved
+
+`max=<credits>` header entry, the game's credit limit, once the data carries it.
 
 `game idle|playing` once the game status can be detected; it names no player, `started` does.
