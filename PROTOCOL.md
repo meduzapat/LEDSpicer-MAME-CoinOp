@@ -44,7 +44,7 @@ rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 price=1,2
 | `rom <set>`                  | MAME     | Running set; first entry, always present |
 | `begin=<input>:<player>,...` | data, MAME | Inputs that start each player; a player may have several. Without data: MAME's `STARTn` |
 | `begin=coin`                 | data     | The price paid in coins starts the play; there is no start input |
-| `coin=<input>:<player>,...`  | MAME     | Coin slots that give credits; player 0 is a shared credit counter |
+| `coin=<input>:<player>,...`  | MAME, data | MAME's `COINn` slots, less those the data lists as crediting nothing; the player owning the slot (per-player counters, or an `extend` game's join), 0 when shared |
 | `price=<credits>,...`        | data, live DIP | Price per player, in player order; free play gives 0 |
 
 Inputs are MAME's own names (`COIN1`, `START1`, `P1_BUTTON2`).
@@ -58,12 +58,12 @@ warns on MAME's console and screen only and keeps reporting; nothing is sent.
 
 | Fact | Meaning |
 |---|---|
-| `credits <N>[,<N>...]` | Credit count changed; one count per player when counters are per player |
+| `credits <N>[,<N>...]` | Credit count changed; one count per player when counters are per player, in player order; 0 to 99 |
 | `coin <slot>`          | The coin button of the slot was pressed, the 1-based position in `coin=`; only for a game without a credit counter (a rise in `credits` is the coin otherwise) |
 | `press <player>`       | A start input of the player was pressed; only for a set without data |
 | `started <player>`     | The play of the start input's player began; a start that takes twice the first player's `price` (Pac-Man's START2 at `price=1,2`) starts both players |
 
-`started` comes from the credit counter going down, by the game's profile in credits.dat:
+`started` follows the game's profile in credits.dat:
 
 | Profile | `started` |
 |---|---|
