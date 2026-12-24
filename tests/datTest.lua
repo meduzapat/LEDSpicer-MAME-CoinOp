@@ -24,6 +24,7 @@ start2=START2,2
 coinage=1/1
 dips=freeplay=:DSW/40,cabinet=:IN0/1
 requires=:DSW/80=Dipswitch;:IN0/3=1 Coin/1 Credit
+game=:maincpu,program,10fd82,idle=1,playing=0a
 
 gap:
 credits=:maincpu,program,10,1,bin
@@ -56,6 +57,12 @@ test("family credits, starts and dips", function()
 	assert(entry.dips.freeplay.port == ":DSW" and entry.dips.freeplay.mask == 0x40)
 	assert(entry.dips.cabinet.port == ":IN0" and entry.coinage == "1/1")
 	assert(#entry.requires == 2 and entry.requires[1].mask == 0x80 and entry.requires[2].setting == "1 Coin/1 Credit")
+end)
+
+test("game states", function()
+	local game = Dat.find(path, "mslug").game
+	assert(game.cpu == ":maincpu" and game.address == 0x10fd82)
+	assert(game.names[1] == "idle" and game.names[2] == "playing" and game.byValue[1] == "idle" and game.byValue[10] == "playing")
 end)
 
 test("per player credits", function()

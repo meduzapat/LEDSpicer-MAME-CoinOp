@@ -9,6 +9,18 @@ local function location(value)
 	return {cpu = cpu, space = space, address = tonumber(address, 16), size = tonumber(size), encoding = encoding}
 end
 
+-- "cpu,space,address,state=value,..." as a location table with the states in file order and by byte value.
+local function states(value)
+	local cpu, space, address, list = value:match("^([^,]+),([^,]+),(%x+),(.+)$")
+	assert(cpu, "bad game value: " .. value)
+	local game = {cpu = cpu, space = space, address = tonumber(address, 16), names = {}, byValue = {}}
+	for name, byte in list:gmatch("([%w_]+)=(%x+)") do
+		game.names[#game.names + 1] = name
+		game.byValue[tonumber(byte, 16)] = name
+	end
+	return game
+end
+
 -- "kind=port/mask,..." as {kind = {port = , mask = }}.
 local function dips(value)
 	local list = {}
@@ -37,6 +49,8 @@ local function add(entry, line, families)
 			inputs[#inputs + 1] = input
 		end
 		entry.starts[tonumber(key:sub(6))] = {inputs = inputs, cost = tonumber(cost)}
+	elseif key == "game" then
+		entry.game = states(value)
 	elseif key == "dips" then
 		entry.dips = dips(value)
 	elseif key == "requires" then

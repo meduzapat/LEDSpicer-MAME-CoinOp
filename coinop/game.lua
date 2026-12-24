@@ -10,6 +10,8 @@ Game.__index = Game
 local SETTLE = 1.0
 -- Emulated seconds a credit label must hold still before a change counts.
 local TEXT_STEADY = 0.1
+-- Emulated seconds a game state byte must hold a state before it is reported: games pass through values.
+local STATE_STEADY = 0.1
 -- Emulated seconds a start press stays the reason for a credit drop.
 local PRESS_WINDOW = 3.0
 -- Emulated seconds after a coin before a coin started game counts it as a start: the credit may
@@ -113,6 +115,9 @@ function Game.new(entry, send)
 			end
 		end
 	end
+	if entry and entry.game then
+		game.stateByte = Counter.byte(machine, entry.game)
+	end
 	game:reset()
 	return game
 end
@@ -136,6 +141,7 @@ end
 function Game:reset()
 	self.credits, self.readingText, self.since, self.pressed, self.lastPress = nil, nil, nil, {}, {}
 	self.armed, self.coinAt = {}, nil
+	self.state, self.reading, self.readingAt = nil, nil, nil
 	self:refresh()
 	self.sentHeader, self.checkedAt, self.resetAt = self:header(), emu.time(), emu.time()
 end
@@ -193,6 +199,9 @@ function Game:header()
 			end
 			parts[#parts + 1] = "price=" .. table.concat(prices, ",")
 		end
+		if entry.game then
+			parts[#parts + 1] = "state=" .. table.concat(entry.game.names, ",")
+		end
 	end
 	return table.concat(parts, " ")
 end
@@ -206,6 +215,9 @@ end
 function Game:introduce()
 	self.sentHeader = self:header()
 	self.send(self.sentHeader)
+	if self.state then
+		self.send("game " .. self.state)
+	end
 	if self.credits then
 		self.send("credits " .. self:creditsText())
 	end
@@ -269,7 +281,19 @@ function Game:coined(slot, now)
 	end
 end
 
--- One frame: coins, start presses, credits.
+-- Reports the game state once the byte holds a known state; other values keep the last one.
+function Game:watchState(now)
+	local state = self.entry.game.byValue[self.stateByte()]
+	if state ~= self.reading then
+		self.reading, self.readingAt = state, now
+	end
+	if state and state ~= self.state and now - self.readingAt >= STATE_STEADY then
+		self.state = state
+		self.send("game " .. state)
+	end
+end
+
+-- One frame: coins, start presses, credits, game state.
 function Game:frame()
 	local now = emu.time()
 	if now - self.checkedAt >= DIP_CHECK then
@@ -318,6 +342,9 @@ function Game:frame()
 			self.send("started " .. self.coinAt.player)
 		end
 		self.coinAt = nil
+	end
+	if self.stateByte then
+		self:watchState(now)
 	end
 	if #self.counters == 0 then
 		return

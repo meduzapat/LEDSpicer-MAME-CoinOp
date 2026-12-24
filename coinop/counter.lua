@@ -79,6 +79,14 @@ local function reader(machine, cpu, space)
 	return function(address) return memory:read_u8(address) end
 end
 
+-- Function returning the byte at a location (cpu, space, address).
+function Counter.byte(machine, location)
+	local read, address = reader(machine, location.cpu, location.space), location.address
+	return function()
+		return read(address)
+	end
+end
+
 -- Function returning the counter's credits (nil while they are not readable), from a location table (Dat).
 function Counter.new(machine, location)
 	local read, decode, address = reader(machine, location.cpu, location.space), decoder(location.encoding, location.size), location.address
