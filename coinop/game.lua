@@ -281,9 +281,13 @@ function Game:coined(slot, now)
 	end
 end
 
--- Reports the game state once the byte holds a known state; other values keep the last one.
+-- Reports the game state once the byte holds a known state; other values keep the last one. After a reset the
+-- first state is idle: boot code clears the byte, which can read as any state.
 function Game:watchState(now)
 	local state = self.entry.game.byValue[self.stateByte()]
+	if not self.state and state ~= "idle" then
+		state = nil
+	end
 	if state ~= self.reading then
 		self.reading, self.readingAt = state, now
 	end

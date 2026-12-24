@@ -62,7 +62,7 @@ warns on MAME's console and screen only and keeps reporting; nothing is sent.
 | `credits <N>[,<N>...]` | Credit count changed; one count per player when counters are per player, in player order; 0 to 99 |
 | `coin <slot>`          | The coin button of the slot was pressed, the 1-based position in `coin=`; only for a game without a credit counter (a rise in `credits` is the coin otherwise) |
 | `press <player>`       | A start input of the player was pressed; only for a set without data |
-| `game <state>`         | The game entered a state of `state=` (`idle`, `playing`); sent after every header once known, then on change. A state the reader does not know is ignored: the last known one stays |
+| `game <state>`         | The game entered a state of `state=` (`idle`, `playing`); sent after every header once known, then on change; after a reset the first is `idle`. A state the reader does not know is ignored: the last known one stays |
 | `started <player>`     | The play of the start input's player began; a start that takes twice the first player's `price` (Pac-Man's START2 at `price=1,2`) starts both players |
 
 `started` follows the game's profile in credits.dat:
