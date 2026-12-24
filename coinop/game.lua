@@ -88,7 +88,8 @@ function Game.new(entry, send)
 			for _, name in ipairs(start.inputs) do
 				list[#list + 1] = {name = name, field = assert(inputs[name], "no input " .. name)}
 			end
-			game.starts[player] = {inputs = list, cost = start.cost or 0}
+			-- Without a counter to measure it (extend), a start takes one credit.
+			game.starts[player] = {inputs = list, cost = start.cost or 1}
 		end
 		-- A drop larger than any price is the game clearing its counter (boot, tests), not a start.
 		local most = 0
