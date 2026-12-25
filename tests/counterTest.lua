@@ -33,6 +33,10 @@ test("encodings", function()
 	assert(credits(":maincpu", "program", 0x30, "digits_le") == 24)
 end)
 
+test("byte", function()
+	assert(Counter.byte(machine, {cpu = ":maincpu", space = "program", address = 0x10})() == 0x42)
+end)
+
 test("bytes that cannot hold the encoding read nil", function()
 	bytes[0x20], bytes[0x21] = 0x4e, 0x0c
 	assert(credits(":maincpu", "program", 0x20, "bcd") == nil)

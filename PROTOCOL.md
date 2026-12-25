@@ -46,6 +46,7 @@ rom pacman begin=START1:1,START2:2 coin=COIN1:0,COIN2:0 price=1,2
 | `begin=coin`                 | data     | The price paid in coins starts the play; there is no start input |
 | `coin=<input>:<player>,...`  | MAME, data | MAME's `COINn` slots, less those the data lists as crediting nothing; the player owning the slot (per-player counters, or an `extend` game's join), 0 when shared |
 | `price=<credits>,...`        | data, live DIP | Price per player, in player order; 0 only under free play; a start the data gives no price takes 1 (an `extend` join) |
+| `state=<state>,...`          | data     | Game states the set reports in `game`; without it no `game` fact comes |
 
 Inputs are MAME's own names (`COIN1`, `START1`, `P1_BUTTON2`).
 A header with neither `price` nor `begin=coin` means the set has no data (no entry, or no credits.dat): MAME's own start inputs and
@@ -61,6 +62,7 @@ warns on MAME's console and screen only and keeps reporting; nothing is sent.
 | `credits <N>[,<N>...]` | Credit count changed; one count per player when counters are per player, in player order; 0 to 99 |
 | `coin <slot>`          | The coin button of the slot was pressed, the 1-based position in `coin=`; only for a game without a credit counter (a rise in `credits` is the coin otherwise) |
 | `press <player>`       | A start input of the player was pressed; only for a set without data |
+| `game <state>`         | The game entered a state of `state=` (`idle`, `playing`); sent after every header once known, then on change; after a reset the first is `idle`. A state the reader does not know is ignored: the last known one stays |
 | `started <player>`     | The play of the start input's player began; a start that takes twice the first player's `price` (Pac-Man's START2 at `price=1,2`) starts both players |
 
 `started` follows the game's profile in credits.dat:
@@ -110,4 +112,3 @@ started 1
 
 `max=<credits>` header entry, the game's credit limit, once the data carries it.
 
-`game idle|playing` once the game status can be detected; it names no player, `started` does.
