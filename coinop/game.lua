@@ -287,10 +287,11 @@ function Game:started(player)
 	self.send("started " .. player)
 end
 
--- Reports the game state once the byte holds a known state; other values keep the last one. After a reset the
--- first state is idle: boot code clears the byte, which can read as any state.
+-- Reports the game state once the byte holds it. A value the data does not name is playing: modes differ by
+-- player count, while idle holds still through attract. After a reset the first state is idle: boot code clears
+-- the byte, which can read as any state.
 function Game:watchState(now)
-	local state = self.entry.game.byValue[self.stateByte()]
+	local state = self.entry.game.byValue[self.stateByte()] or "playing"
 	if not self.state and state ~= "idle" then
 		state = nil
 	end
