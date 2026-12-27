@@ -141,7 +141,7 @@ end
 function Game:reset()
 	self.credits, self.readingText, self.since, self.pressed, self.lastPress = nil, nil, nil, {}, {}
 	self.armed, self.coinAt = {}, nil
-	self.state, self.reading, self.readingAt = nil, nil, nil
+	self.state, self.reading, self.readingAt, self.begun = nil, nil, nil, false
 	self:refresh()
 	self.sentHeader, self.checkedAt, self.resetAt = self:header(), emu.time(), emu.time()
 end
@@ -281,6 +281,12 @@ function Game:coined(slot, now)
 	end
 end
 
+-- Reports a start: from now the game state can turn to playing.
+function Game:started(player)
+	self.begun = true
+	self.send("started " .. player)
+end
+
 -- Reports the game state once the byte holds a known state; other values keep the last one. After a reset the
 -- first state is idle: boot code clears the byte, which can read as any state.
 function Game:watchState(now)
@@ -291,8 +297,10 @@ function Game:watchState(now)
 	if state ~= self.reading then
 		self.reading, self.readingAt = state, now
 	end
-	if state and state ~= self.state and now - self.readingAt >= STATE_STEADY then
+	-- Many games show the playing value on the credit screen already: play begins with a start.
+	if state and state ~= self.state and now - self.readingAt >= STATE_STEADY and (state ~= "playing" or self.begun) then
 		self.state = state
+		self.begun = self.begun and state ~= "idle"
 		self.send("game " .. state)
 	end
 end
@@ -331,19 +339,21 @@ function Game:frame()
 		if hit and not self.entry then
 			self.send("press " .. player)
 		elseif hit then
+			-- Free play sends no started: the press begins the play.
+			self.begun = self.begun or self.free
 			if self:waiting(player) then
 				self.lastPress[player] = now
 			end
 			-- An extend join starts once per coin: the same button is used in play (gauntlet's magic).
 			if self.armed[player] then
 				self.armed[player] = nil
-				self.send("started " .. player)
+				self:started(player)
 			end
 		end
 	end
 	if self.coinAt and now - self.coinAt.time >= COIN_START then
 		if self:total() <= self.coinAt.credits then
-			self.send("started " .. self.coinAt.player)
+			self:started(self.coinAt.player)
 		end
 		self.coinAt = nil
 	end
@@ -392,7 +402,7 @@ function Game:frame()
 		if not self.free and spent > 0 and spent <= self.maxPrice then
 			local starter = self:starter(player, now)
 			if starter then
-				self.send("started " .. starter)
+				self:started(starter)
 			end
 		end
 	end
